@@ -1,6 +1,6 @@
 // @ts-strict-ignore
-import React, { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useState } from 'react';
 
 import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { styles } from '@actual-app/components/styles';
@@ -43,6 +43,7 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { AutoSizingBudgetTable } from './DynamicBudgetTable';
 import * as envelopeBudget from './envelope/EnvelopeBudgetComponents';
 import { EnvelopeBudgetProvider } from './envelope/EnvelopeBudgetContext';
+import { clampMonth } from './MonthsContext';
 import * as trackingBudget from './tracking/TrackingBudgetComponents';
 import { TrackingBudgetProvider } from './tracking/TrackingBudgetContext';
 import { prewarmAllMonths, prewarmMonth } from './util';
@@ -124,12 +125,16 @@ export function Budget() {
       const requestedConfig = payPeriodConfig;
       const { start, end } = await send('get-budget-bounds');
       applyBoundsIfCurrent(requestedConfig, start, end);
+      const validStartMonth = clampMonth(startMonth, { start, end });
+      if (validStartMonth !== startMonth) {
+        setStartMonthPref(validStartMonth);
+      }
 
       await prewarmAllMonths(
         budgetType,
         spreadsheet,
         { start, end },
-        startMonth,
+        validStartMonth,
       );
 
       setInitialized(true);
@@ -161,7 +166,7 @@ export function Budget() {
   useEffect(() => {
     setInitialized(false);
     init();
-  }, [configKey]);
+  }, [configKey, budgetType]);
 
   const loadBoundBudgets = useEffectEvent(() => {
     const requestedConfig = payPeriodConfig;

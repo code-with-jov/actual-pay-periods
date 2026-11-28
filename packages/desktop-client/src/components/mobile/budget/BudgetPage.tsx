@@ -48,6 +48,7 @@ import {
   useSortCategoriesMutation,
 } from '#budget';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
+import { clampMonth } from '#components/budget/MonthsContext';
 import { prewarmMonth } from '#components/budget/util';
 import { FinancialText } from '#components/FinancialText';
 import { MobilePageHeader, Page } from '#components/Page';
@@ -152,9 +153,18 @@ export function BudgetPage() {
         isPayPeriod(start) === (requestedConfigKey !== payPeriodConfigKey(null))
       ) {
         setMonthBounds({ start, end, configKey: requestedConfigKey });
+      } else {
+        return;
       }
 
-      await prewarmMonth(budgetType, spreadsheet, startMonth);
+      // Reopening the budget or switching budget type can leave the selected
+      // month out of range.
+      const validMonth = clampMonth(startMonth, { start, end });
+      if (validMonth !== startMonth) {
+        setStartMonthPref(validMonth);
+      }
+
+      await prewarmMonth(budgetType, spreadsheet, validMonth);
 
       setInitialized(true);
     }
@@ -171,7 +181,14 @@ export function BudgetPage() {
       });
       setInitialized(true);
     });
-  }, [budgetType, startMonth, dispatch, spreadsheet, configKey]);
+  }, [
+    budgetType,
+    startMonth,
+    setStartMonthPref,
+    dispatch,
+    spreadsheet,
+    configKey,
+  ]);
 
   const onBudgetAction = useCallback(
     async (month, type, args) => {
@@ -288,23 +305,11 @@ export function BudgetPage() {
   );
 
   const onDeleteGroup = useCallback(
-    groupId => {
+    (groupId, transferId) => {
       dispatch(collapseModals({ rootModalName: 'category-group-menu' }));
-      deleteCategoryGroup.mutate({ id: groupId });
+      deleteCategoryGroup.mutate({ id: groupId, transferId });
     },
     [deleteCategoryGroup, dispatch],
-  );
-
-  const onToggleGroupVisibility = useCallback(
-    groupId => {
-      const group = categoryGroups.find(g => g.id === groupId);
-      onSaveGroup({
-        ...group,
-        hidden: group.hidden ? false : true,
-      });
-      dispatch(collapseModals({ rootModalName: 'category-group-menu' }));
-    },
-    [categoryGroups, dispatch, onSaveGroup],
   );
 
   const onSaveCategory = useCallback(
@@ -315,23 +320,11 @@ export function BudgetPage() {
   );
 
   const onDeleteCategory = useCallback(
-    categoryId => {
+    (categoryId, transferId) => {
       dispatch(collapseModals({ rootModalName: 'category-menu' }));
-      deleteCategory.mutate({ id: categoryId });
+      deleteCategory.mutate({ id: categoryId, transferId });
     },
     [deleteCategory, dispatch],
-  );
-
-  const onToggleCategoryVisibility = useCallback(
-    categoryId => {
-      const category = categories.find(c => c.id === categoryId);
-      onSaveCategory({
-        ...category,
-        hidden: category.hidden ? false : true,
-      });
-      dispatch(collapseModals({ rootModalName: 'category-menu' }));
-    },
-    [categories, dispatch, onSaveCategory],
   );
 
   const onPrevMonth = useCallback(async () => {
@@ -448,7 +441,6 @@ export function BudgetPage() {
               onAddCategory: onOpenNewCategoryModal,
               onEditNotes: onOpenCategoryGroupNotesModal,
               onDelete: onDeleteGroup,
-              onToggleVisibility: onToggleGroupVisibility,
               onApplyBudgetTemplatesInGroup,
               onSortCategories: (groupId, direction) => {
                 sortCategories.mutate({ groupId, direction });
@@ -465,7 +457,6 @@ export function BudgetPage() {
       onOpenCategoryGroupNotesModal,
       onOpenNewCategoryModal,
       onSaveGroup,
-      onToggleGroupVisibility,
       onApplyBudgetTemplatesInGroup,
       sortCategories,
     ],
@@ -487,7 +478,6 @@ export function BudgetPage() {
               onSave: onSaveCategory,
               onEditNotes: onOpenCategoryNotesModal,
               onDelete: onDeleteCategory,
-              onToggleVisibility: onToggleCategoryVisibility,
               ...(canEditAutomations && {
                 onEditAutomations: (categoryId: string) => {
                   dispatch(collapseModals({ rootModalName: 'category-menu' }));
@@ -515,7 +505,6 @@ export function BudgetPage() {
       onDeleteCategory,
       onOpenCategoryNotesModal,
       onSaveCategory,
-      onToggleCategoryVisibility,
       startMonth,
     ],
   );
@@ -526,8 +515,7 @@ export function BudgetPage() {
 
   const onToggleHiddenCategories = useCallback(() => {
     setShowHiddenCategoriesPref(!showHiddenCategories);
-    dispatch(collapseModals({ rootModalName: 'budget-page-menu' }));
-  }, [dispatch, setShowHiddenCategoriesPref, showHiddenCategories]);
+  }, [setShowHiddenCategoriesPref, showHiddenCategories]);
 
   const onOpenBudgetMonthNotesModal = useCallback(
     month => {
@@ -1061,7 +1049,7 @@ function MonthSelector({
   // Lexicographic comparison is valid for both calendar months and pay
   // period IDs (both are 'YYYY-MM' within a single scheme).
   const prevEnabled = month > monthBounds.start;
-  const nextEnabled = month < monthUtils.subMonths(monthBounds.end, 1);
+  const nextEnabled = month < monthBounds.end;
 
   const arrowButtonStyle = {
     padding: 10,
