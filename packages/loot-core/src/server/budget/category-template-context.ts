@@ -29,7 +29,7 @@ import {
   getSheetValue,
   isTrackingBudget,
 } from './actions';
-import { runSchedule, runScheduleForecast } from './schedule-template';
+import { runScheduleForecast } from './schedule-template';
 import { getActiveSchedules } from './statements';
 
 export class CategoryTemplateContext {
@@ -190,7 +190,6 @@ export class CategoryTemplateContext {
     );
     let available = budgetAvail || 0;
     let toBudget = 0;
-    let remainder = 0;
     const perTemplateLocal = new Map<Template, number>();
     let byFlag = false;
     let scheduleFlag = false;
@@ -243,31 +242,17 @@ export class CategoryTemplateContext {
         case 'schedule': {
           if (!scheduleFlag) {
             const budgeted = this.fromLastMonth + toBudget;
-            if (isPayPeriod(this.month)) {
-              const ret = await runSchedule(
-                t,
-                this.month,
-                budgeted,
-                remainder,
-                this.fromLastMonth,
-                toBudget,
-                [],
-                this.category,
-              );
-              newBudget = ret.to_budget - toBudget;
-              remainder = ret.remainder;
-              schedulePerTemplate = ret.perScheduleMonthly;
-            } else {
-              const ret = await runScheduleForecast(
-                t,
-                this.month,
-                budgeted,
-                toBudget,
-                this.category,
-              );
-              newBudget = ret.to_budget - toBudget;
-              schedulePerTemplate = ret.perScheduleMonthly;
-            }
+            const ret = await runScheduleForecast(
+              t,
+              this.month,
+              budgeted,
+              toBudget,
+              this.category,
+            );
+            // Schedules assume that its to budget value is the whole thing so this
+            // needs to remove the previous funds so they aren't double counted
+            newBudget = ret.to_budget - toBudget;
+            schedulePerTemplate = ret.perScheduleMonthly;
             scheduleFlag = true;
           }
           break;
