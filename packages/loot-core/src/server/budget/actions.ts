@@ -66,6 +66,15 @@ export function isTrackingBudget(): boolean {
 const FIRST_PAY_PERIOD_NUMBER = 13;
 const LAST_PAY_PERIOD_NUMBER = 99;
 
+// The inclusive [min, max] range of `month % 100` for the active mode's ID
+// space. Unrestricted MIN()/MAX() over the `month` column would otherwise
+// return a column from the other mode.
+export function getActiveMonthNumberRange(): [number, number] {
+  return payPeriodsActive()
+    ? [FIRST_PAY_PERIOD_NUMBER, LAST_PAY_PERIOD_NUMBER]
+    : [1, 12];
+}
+
 function dbMonth(month: string): number {
   return parseInt(month.replace('-', ''));
 }
@@ -554,9 +563,7 @@ async function getFirstActivityMonth({
   // MIN() therefore hands back a column from the *other* mode, which
   // callers then compare against columns of the active mode. Restrict the
   // query to the ID space of the active mode.
-  const [minMonthNumber, maxMonthNumber] = payPeriodsActive()
-    ? [FIRST_PAY_PERIOD_NUMBER, LAST_PAY_PERIOD_NUMBER]
-    : [1, 12];
+  const [minMonthNumber, maxMonthNumber] = getActiveMonthNumberRange();
   const firstBudget = await db.first<{ month: number | null }>(
     `SELECT MIN(month) AS month FROM ${table}
       WHERE category = ? AND month <= ? AND month % 100 BETWEEN ? AND ?`,

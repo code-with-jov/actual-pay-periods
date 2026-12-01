@@ -107,10 +107,16 @@ export function getBudgetRange(
 async function getLatestAllocatedMonth(): Promise<string | null> {
   const table =
     getBudgetType() === 'tracking' ? 'reflect_budgets' : 'zero_budgets';
+  // Calendar months and pay periods share the `month` column, so only
+  // consider rows from the active mode's ID space.
+  const [minMonthNumber, maxMonthNumber] =
+    budgetActions.getActiveMonthNumberRange();
   const row = await db.first<{ month: number | null }>(
     `SELECT MAX(b.month) AS month FROM ${table} b
      JOIN categories c ON c.id = b.category
-     WHERE c.tombstone = 0 AND b.amount != 0`,
+     WHERE c.tombstone = 0 AND b.amount != 0
+       AND b.month % 100 BETWEEN ? AND ?`,
+    [minMonthNumber, maxMonthNumber],
   );
   if (!row?.month) {
     return null;
