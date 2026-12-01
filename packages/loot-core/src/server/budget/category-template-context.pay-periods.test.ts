@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Currency } from '#shared/currencies';
 import {
   resetPayPeriodConfigForTesting,
   setPayPeriodConfig,
@@ -38,15 +37,6 @@ function periodContaining(day: string): string {
   return period.monthId;
 }
 
-const currency: Currency = {
-  code: '',
-  symbol: '',
-  name: '',
-  decimalPlaces: 2,
-  numberFormat: 'comma-dot',
-  symbolFirst: false,
-};
-
 const category = { id: 'cat-1', name: 'Test Category' } as CategoryEntity;
 
 /** Exposes the protected constructor, as the calendar suite does. */
@@ -58,15 +48,7 @@ class TestCategoryTemplateContext extends CategoryTemplateContext {
     fromLastMonth: number,
     budgeted: number,
   ) {
-    super(
-      templates,
-      categoryEntity,
-      month,
-      fromLastMonth,
-      budgeted,
-      'USD',
-      false,
-    );
+    super(templates, categoryEntity, month, fromLastMonth, budgeted, false);
   }
 }
 
@@ -81,7 +63,6 @@ function makeContext(
 ): CategoryTemplateContext {
   return {
     month,
-    currency,
     category,
     fromLastMonth: extra.fromLastMonth ?? 0,
     templates: extra.templates ?? [],

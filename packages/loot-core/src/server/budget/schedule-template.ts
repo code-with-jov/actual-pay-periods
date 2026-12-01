@@ -6,7 +6,6 @@ import { fromDateRepr } from '#server/models';
 import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
 import { prefetchBalanceOfForTransaction } from '#server/transactions/transaction-rules';
-import type { Currency } from '#shared/currencies';
 import * as monthUtils from '#shared/months';
 import { payPeriodsActive } from '#shared/pay-period-config';
 import { q } from '#shared/query';
@@ -44,7 +43,6 @@ export async function createScheduleList(
   templates: ScheduleTemplate[],
   current_month: string,
   category: CategoryEntity,
-  currency?: Currency,
 ) {
   const t: Array<ScheduleTemplateTarget> = [];
   const errors: string[] = [];
@@ -111,9 +109,7 @@ export async function createScheduleList(
         }
         case 'fixed': {
           const sign = scheduleAmount < 0 ? -1 : 1;
-          scheduleAmount +=
-            sign *
-            amountToInteger(template.adjustment, currency?.decimalPlaces);
+          scheduleAmount += sign * amountToInteger(template.adjustment);
           break;
         }
 
@@ -806,14 +802,12 @@ export async function runSchedule(
   to_budget: number,
   errors: string[],
   category: CategoryEntity,
-  currency: Currency,
 ) {
   const scheduleTemplates = template_lines.filter(t => t.type === 'schedule');
   const scheduleList = await createScheduleList(
     scheduleTemplates,
     current_month,
     category,
-    currency,
   );
   errors = errors.concat(scheduleList.errors);
 

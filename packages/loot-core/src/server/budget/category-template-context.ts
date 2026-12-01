@@ -1,7 +1,5 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
-import { getCurrency } from '#shared/currencies';
-import type { Currency } from '#shared/currencies';
 import * as monthUtils from '#shared/months';
 import { isPayPeriod } from '#shared/pay-periods';
 import { q } from '#shared/query';
@@ -109,11 +107,6 @@ export class CategoryTemplateContext {
     const hideDecimal = await aqlQuery(
       q('preferences').filter({ id: 'hideFraction' }).select('*'),
     );
-    const currencyPref = await aqlQuery(
-      q('preferences').filter({ id: 'defaultCurrencyCode' }).select('*'),
-    );
-    const currencyCode =
-      currencyPref.data.length > 0 ? currencyPref.data[0].value : '';
 
     const expiredTemplates = templates.filter(
       (t): t is ByTemplate | SpendTemplate => isTemplateExpired(t, month),
@@ -127,7 +120,6 @@ export class CategoryTemplateContext {
       month,
       fromLastMonth,
       budgeted,
-      currencyCode,
       hideDecimal.data.length > 0
         ? hideDecimal.data[0].value === 'true'
         : false,
@@ -261,7 +253,6 @@ export class CategoryTemplateContext {
                 toBudget,
                 [],
                 this.category,
-                this.currency,
               );
               newBudget = ret.to_budget - toBudget;
               remainder = ret.remainder;
@@ -443,7 +434,6 @@ export class CategoryTemplateContext {
   //-----------------------------------------------------------------------------
   // Implementation
   readonly category: CategoryEntity; //readonly so we can double check the category this is using
-  private currency: Currency;
   private month: string;
   private templates: Template[] = [];
   private remainder: RemainderTemplate[] = [];
@@ -472,8 +462,7 @@ export class CategoryTemplateContext {
     month: string,
     fromLastMonth: number,
     budgeted: number,
-    currencyCodeOrHideDecimal: string | boolean = '',
-    hideDecimalOrSkipAvailableClamp: boolean = false,
+    hideDecimal: boolean = false,
     skipAvailableClamp: boolean = false,
     expiredTemplates: (ByTemplate | SpendTemplate)[] = [],
   ) {
@@ -481,19 +470,8 @@ export class CategoryTemplateContext {
     this.month = month;
     this.fromLastMonth = fromLastMonth;
     this.previouslyBudgeted = budgeted;
-    this.currency = getCurrency(
-      typeof currencyCodeOrHideDecimal === 'string'
-        ? currencyCodeOrHideDecimal
-        : '',
-    );
-    this.hideDecimal =
-      typeof currencyCodeOrHideDecimal === 'string'
-        ? hideDecimalOrSkipAvailableClamp
-        : currencyCodeOrHideDecimal;
-    this.skipAvailableClamp =
-      typeof currencyCodeOrHideDecimal === 'string'
-        ? skipAvailableClamp
-        : hideDecimalOrSkipAvailableClamp;
+    this.hideDecimal = hideDecimal;
+    this.skipAvailableClamp = skipAvailableClamp;
     this.expiredTemplates = expiredTemplates;
     // sort the template lines into regular template, goals, and remainder templates
     if (templates) {
@@ -652,9 +630,7 @@ export class CategoryTemplateContext {
           monthUtils.budgetColumnDayRange(this.month);
         const numDays =
           monthUtils.differenceInCalendarDays(columnEnd, columnStart) + 1;
-        this.limitAmount +=
-          amountToInteger(limitDef.amount, this.currency.decimalPlaces) *
-          numDays;
+        this.limitAmount += amountToInteger(limitDef.amount) * numDays;
       } else if (limitDef.period === 'weekly') {
         if (!limitDef.start) {
           throw new Error('Weekly limit requires a start date (YYYY-MM-DD)');
@@ -668,10 +644,7 @@ export class CategoryTemplateContext {
         const { start: columnStart, end: columnEnd } =
           monthUtils.budgetColumnDayRange(this.month);
         let week = limitDef.start;
-        const baseLimit = amountToInteger(
-          limitDef.amount,
-          this.currency.decimalPlaces,
-        );
+        const baseLimit = amountToInteger(limitDef.amount);
         while (week <= columnEnd) {
           if (week >= columnStart) {
             this.limitAmount += baseLimit;
@@ -679,10 +652,7 @@ export class CategoryTemplateContext {
           week = monthUtils.addWeeks(week, 1);
         }
       } else if (limitDef.period === 'monthly') {
-        const monthlyAmount = amountToInteger(
-          limitDef.amount,
-          this.currency.decimalPlaces,
-        );
+        const monthlyAmount = amountToInteger(limitDef.amount);
         if (isPayPeriod(this.month)) {
           // A monthly limit is a cap on a month's spending, so a column
           // that covers only part of a month gets only that share — a

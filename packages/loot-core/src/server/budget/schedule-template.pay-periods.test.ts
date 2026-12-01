@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as db from '#server/db';
 import { Rule } from '#server/rules';
 import { getRuleForSchedule } from '#server/schedules/app';
-import type { Currency } from '#shared/currencies';
 import * as monthUtils from '#shared/months';
 import {
   resetPayPeriodConfigForTesting,
@@ -43,15 +42,6 @@ function periodContaining(day: string): string {
   }
   return period.monthId;
 }
-
-const defaultCurrency: Currency = {
-  code: '',
-  symbol: '',
-  name: '',
-  decimalPlaces: 2,
-  numberFormat: 'comma-dot',
-  symbolFirst: false,
-};
 
 const defaultCategory = { id: '1', name: 'Test Category' } as CategoryEntity;
 
@@ -107,17 +97,7 @@ function mockSingleSchedule({
 }
 
 function budgetColumn(month: string) {
-  return runSchedule(
-    templateLines,
-    month,
-    0,
-    0,
-    0,
-    0,
-    [],
-    defaultCategory,
-    defaultCurrency,
-  );
+  return runSchedule(templateLines, month, 0, 0, 0, 0, [], defaultCategory);
 }
 
 describe('runSchedule with pay periods', () => {
@@ -209,7 +189,6 @@ describe('runSchedule with pay periods', () => {
       0,
       [],
       defaultCategory,
-      defaultCurrency,
     );
     expect(result.errors).toHaveLength(0);
     // Jan 1 + 12 months lands in '2024-65' (the Dec 30 - Jan 5 week): 52
