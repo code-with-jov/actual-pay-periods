@@ -20,6 +20,7 @@ import type { CategoryEntity, TransactionEntity } from '#types/models';
 import type { ScheduleTemplate, Template } from '#types/models/templates';
 
 import { getSheetValue, isTrackingBudget } from './actions';
+import { budgetColumnFrame } from './budget-columns';
 
 type ScheduleTemplateTarget = {
   template: ScheduleTemplate;
@@ -340,17 +341,6 @@ function firstIndexFrom(dates: string[], day: string) {
   return low;
 }
 
-// Months from `month` to the month of `day`; both start "YYYY-MM". Same as
-// monthUtils.differenceInCalendarMonths, without parsing dates, since it
-// runs once per occurrence.
-function monthsBetween(month: string, day: string) {
-  return (
-    (Number(day.slice(0, 4)) - Number(month.slice(0, 4))) * 12 +
-    Number(day.slice(5, 7)) -
-    Number(month.slice(5, 7))
-  );
-}
-
 type OccurrencesBetween = (startDay: string, endDay: string) => string[];
 
 // A schedule's occurrences across every range given, generated in one pass
@@ -440,13 +430,14 @@ export async function buildMonthlyOutflow(
 ): Promise<number[]> {
   const fullScheduleIds = fullEntries.map(entry => entry.scheduleId);
   const reservedEntries = [...smoothEntries, ...fullEntries];
-  const monthlyOutflow = new Array(FORECAST_MONTHS).fill(0);
-  const windowStart = monthUtils.firstDayOfMonth(current_month);
-  const windowEnd = monthUtils.firstDayOfMonth(
-    monthUtils.addMonths(current_month, FORECAST_MONTHS),
-  );
+  // The forecast's months are budget columns: calendar months, or pay
+  // periods while they are active. The frame does all the day arithmetic.
+  const frame = budgetColumnFrame(current_month, FORECAST_MONTHS);
+  const monthlyOutflow = new Array(frame.length).fill(0);
+  const windowStart = frame.starts[0];
+  const windowEnd = frame.starts[frame.length];
   const today = monthUtils.currentDay();
-  const currentMonthStart = monthUtils.firstDayOfMonth(today);
+  const currentMonthStart = frame.columnStartOf(today);
   const isBudgetingAhead = windowStart > currentMonthStart;
 
   // A completed schedule's rule still yields dates, but nothing after the
@@ -533,9 +524,7 @@ export async function buildMonthlyOutflow(
   // occurrence a payment before the budget month settled is skipped
   // outright: that money is already out of the carried-over balance.
   const tomorrow = monthUtils.addDays(today, 1);
-  const budgetMonthEnd = monthUtils.firstDayOfMonth(
-    monthUtils.addMonths(current_month, 1),
-  );
+  const budgetMonthEnd = frame.starts[1];
   const postedEnd = tomorrow < budgetMonthEnd ? tomorrow : budgetMonthEnd;
   const sign = category.is_income ? 1 : -1;
 
@@ -648,7 +637,7 @@ export async function buildMonthlyOutflow(
     let indexInBudgetMonth = 0;
     for (const occurrenceDate of occurrences) {
       if (settledEarly.has(occurrenceDate)) continue;
-      const monthIndex = monthsBetween(current_month, occurrenceDate);
+      const monthIndex = frame.indexOf(occurrenceDate);
       const isElapsed =
         !isBudgetingAhead &&
         monthIndex === 0 &&
@@ -656,7 +645,7 @@ export async function buildMonthlyOutflow(
       if (monthIndex === 0) indexInBudgetMonth++;
       if (isElapsed) {
         dueByToday += entry.perOccurrenceAmount;
-      } else if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
+      } else if (monthIndex >= 0 && monthIndex < frame.length) {
         monthlyOutflow[monthIndex] += entry.perOccurrenceAmount;
       }
     }
@@ -687,8 +676,8 @@ export async function buildMonthlyOutflow(
   );
 
   for (const transaction of unlinkedTransactions) {
-    const monthIndex = monthsBetween(current_month, transaction.date);
-    if (monthIndex >= 0 && monthIndex < FORECAST_MONTHS) {
+    const monthIndex = frame.indexOf(transaction.date);
+    if (monthIndex >= 0 && monthIndex < frame.length) {
       monthlyOutflow[monthIndex] += sign * transaction.amount;
     }
   }
@@ -1075,9 +1064,14 @@ export async function runScheduleForecast(
     category,
     fullEntries,
   );
+  // The forecast steps a budget column at a time, so every rate below is
+  // per column: a weekly pay period holds about a quarter of a month.
+  const frame = budgetColumnFrame(current_month, FORECAST_MONTHS);
+  const columnRate = (entry: ScheduleTemplateTarget) =>
+    frame.perColumnRate(getMonthlyRate(entry));
   const steadyRate = Math.max(
     0,
-    Math.ceil(smoothEntries.reduce((s, c) => s + getMonthlyRate(c), 0)),
+    Math.ceil(smoothEntries.reduce((s, c) => s + columnRate(c), 0)),
   );
   // Full-flag bills are paid from fullContribution, which is added on top,
   // so they don't draw on the balance the forecast starts from.
@@ -1097,7 +1091,7 @@ export async function runScheduleForecast(
   );
   const splitEntries =
     upcomingEntries.length > 0 ? upcomingEntries : smoothEntries;
-  const weights = splitEntries.map(getMonthlyRate);
+  const weights = splitEntries.map(columnRate);
   const totalMonthlyWeight = weights.reduce((s, weight) => s + weight, 0);
 
   // A catch-up above the steady rate goes to the schedules that are behind:
@@ -1106,16 +1100,14 @@ export async function runScheduleForecast(
   // monthly rate.
   const catchUp = candidate - totalMonthlyWeight;
   const catchUpMonths = catchUpEnd + 1;
-  const catchUpEndDay = monthUtils.firstDayOfMonth(
-    monthUtils.addMonths(current_month, catchUpMonths),
-  );
+  const catchUpEndDay = frame.starts[catchUpMonths];
   const shortfalls = splitEntries.map((entry, i) =>
     catchUp > 0
       ? Math.max(
           0,
           getOccurrencesBetween(
             entry.dateConditions,
-            monthUtils.firstDayOfMonth(current_month),
+            frame.starts[0],
             catchUpEndDay,
           ).length *
             entry.perOccurrenceAmount -
