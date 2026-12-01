@@ -7,7 +7,6 @@ import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
 import { prefetchBalanceOfForTransaction } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
-import { payPeriodsActive } from '#shared/pay-period-config';
 import { q } from '#shared/query';
 import {
   extractScheduleConds,
@@ -19,7 +18,7 @@ import { amountToInteger } from '#shared/util';
 import type { CategoryEntity, TransactionEntity } from '#types/models';
 import type { ScheduleTemplate, Template } from '#types/models/templates';
 
-import { getSheetValue, isTrackingBudget } from './actions';
+import { isTrackingBudget } from './actions';
 import { budgetColumnFrame } from './budget-columns';
 
 type ScheduleTemplateTarget = {
@@ -46,7 +45,6 @@ export async function createScheduleList(
   category: CategoryEntity,
 ) {
   const t: Array<ScheduleTemplateTarget> = [];
-  const errors: string[] = [];
   const accounts = (await db.getAccounts()) ?? [];
   const accountsMap = new Map(accounts.map(a => [a.id, a]));
 
@@ -188,14 +186,6 @@ export async function createScheduleList(
         : monthUtils.budgetColumnDistance(current_column, due_column);
     const displayName = scheduleName ?? template.name ?? '';
     const isPastDue = num_months < 0;
-    if (isPastDue) {
-      errors.push(`Schedule ${displayName} is in the Past.`);
-    }
-    if (completed) {
-      errors.push(
-        `Schedule ${displayName} is not active during the month in question.`,
-      );
-    }
     t.push({
       template,
       target,
@@ -261,46 +251,7 @@ export async function createScheduleList(
       t[t.length - 1].target = -monthlyTarget;
     }
   }
-  return { t, errors };
-}
-
-function getPayMonthOfTotal(t: ScheduleTemplateTarget[]) {
-  let total = 0;
-  for (const schedule of t) {
-    if (schedule.num_months === 0) {
-      total += schedule.target;
-    }
-  }
-  return total;
-}
-
-function getSinkingContributionBreakdown(
-  t: ScheduleTemplateTarget[],
-  remainder: number,
-  lastMonthBalance: number,
-) {
-  let total = 0;
-  const perSchedule = new Map<ScheduleTemplate, number>();
-  for (const [index, schedule] of t.entries()) {
-    remainder =
-      index === 0
-        ? schedule.target - lastMonthBalance
-        : schedule.target - remainder;
-    let contribution = 0;
-    if (remainder >= 0) {
-      contribution = remainder;
-      remainder = 0;
-    } else {
-      remainder = Math.abs(remainder);
-    }
-    contribution /= schedule.num_months + 1;
-    total += contribution;
-    perSchedule.set(
-      schedule.template,
-      (perSchedule.get(schedule.template) ?? 0) + contribution,
-    );
-  }
-  return { total, perSchedule };
+  return { t };
 }
 
 const FORECAST_MONTHS = 60;
@@ -683,208 +634,6 @@ export async function buildMonthlyOutflow(
   }
 
   return monthlyOutflow;
-}
-
-/**
- * The number of budget columns that cover the next `months` calendar
- * months, anchored at the current column. Equals `months` in calendar
- * mode; with pay periods a month holds several columns, so a per-month
- * contribution consumed once per column has to be divided by this instead.
- */
-function columnsInCalendarMonths(currentColumn: string, months: number) {
-  if (!payPeriodsActive()) {
-    return months;
-  }
-  const { start } = monthUtils.budgetColumnDayRange(currentColumn);
-  const intervalEndColumn = monthUtils.budgetMonthFromDate(
-    monthUtils.addMonthsToDay(start, months),
-  );
-  return Math.max(
-    1,
-    monthUtils.budgetColumnDistance(currentColumn, intervalEndColumn),
-  );
-}
-
-function getBaseContributionPerColumn(
-  schedule: ScheduleTemplateTarget,
-  currentColumn: string,
-) {
-  let prevDate;
-  let intervalMonths;
-  switch (schedule.target_frequency) {
-    // For yearly/monthly (and non-recurring) schedules `target` is the full
-    // occurrence amount, so the recurrence interval has to be converted to
-    // budget columns: this contribution is consumed once per column, and
-    // dividing a yearly amount by 12 while adding it ~26 times a year would
-    // over-fund by the cadence factor.
-    case 'yearly':
-      return (
-        schedule.target /
-        columnsInCalendarMonths(currentColumn, schedule.target_interval * 12)
-      );
-    case 'monthly':
-      return (
-        schedule.target /
-        columnsInCalendarMonths(currentColumn, schedule.target_interval)
-      );
-    // For weekly/daily schedules `target` is already column-granular — it
-    // was summed from the occurrences up to the end of the due column — so
-    // the calendar-month divisor stays as-is; converting it too would
-    // scale the contribution down twice.
-    case 'weekly':
-      prevDate = monthUtils.subWeeks(
-        schedule.next_date_string,
-        schedule.target_interval,
-      );
-      intervalMonths = monthUtils.differenceInCalendarMonths(
-        schedule.next_date_string,
-        prevDate,
-      );
-      if (intervalMonths === 0) intervalMonths = 1;
-      return schedule.target / intervalMonths;
-    case 'daily':
-      prevDate = monthUtils.subDays(
-        schedule.next_date_string,
-        schedule.target_interval,
-      );
-      intervalMonths = monthUtils.differenceInCalendarMonths(
-        schedule.next_date_string,
-        prevDate,
-      );
-      if (intervalMonths === 0) intervalMonths = 1;
-      return schedule.target / intervalMonths;
-    default:
-      // default to same math as monthly for now for non-reoccuring
-      return (
-        schedule.target /
-        columnsInCalendarMonths(currentColumn, schedule.target_interval)
-      );
-  }
-}
-
-function getSinkingBaseContributionTotal(
-  t: ScheduleTemplateTarget[],
-  currentColumn: string,
-) {
-  let total = 0;
-  for (const schedule of t) {
-    total += getBaseContributionPerColumn(schedule, currentColumn);
-  }
-  return total;
-}
-
-function getSinkingTotal(t: ScheduleTemplateTarget[]) {
-  //sum the total of all upcoming schedules
-  let total = 0;
-  for (const schedule of t) {
-    total += schedule.target;
-  }
-  return total;
-}
-
-export async function runSchedule(
-  template_lines: Template[],
-  current_month: string,
-  balance: number,
-  remainder: number,
-  last_month_balance: number,
-  to_budget: number,
-  errors: string[],
-  category: CategoryEntity,
-) {
-  const scheduleTemplates = template_lines.filter(t => t.type === 'schedule');
-  const scheduleList = await createScheduleList(
-    scheduleTemplates,
-    current_month,
-    category,
-  );
-  errors = errors.concat(scheduleList.errors);
-
-  const schedules = scheduleList.t.filter(
-    c => c.completed === 0 && !c.isPastDue,
-  );
-  const isMonthlyInPayPeriods = c =>
-    payPeriodsActive() && c.target_frequency === 'monthly';
-  const isPayMonthOf = c =>
-    c.full ||
-    ((c.target_frequency === 'monthly' || !c.target_frequency) &&
-      c.target_interval === 1 &&
-      (c.num_months === 0 || isMonthlyInPayPeriods(c))) ||
-    (c.target_frequency === 'weekly' && c.target_interval <= 4) ||
-    (c.target_frequency === 'daily' && c.target_interval <= 31) ||
-    isTrackingBudget();
-
-  function isSubMonthly(schedule: ScheduleTemplateTarget) {
-    return (
-      (schedule.target_frequency === 'weekly' &&
-        schedule.target_interval <= 4) ||
-      (schedule.target_frequency === 'daily' && schedule.target_interval <= 31)
-    );
-  }
-
-  const payMonthOf = schedules.filter(isPayMonthOf);
-  const sinking = schedules
-    .filter(c => !isPayMonthOf(c))
-    .sort((a, b) => a.next_date_string.localeCompare(b.next_date_string));
-  const numSubMonthly = schedules.filter(isSubMonthly).length;
-  const totalPayMonthOf = getPayMonthOfTotal(payMonthOf);
-  const totalSinking = getSinkingTotal(sinking);
-  const totalSinkingBaseContribution = getSinkingBaseContributionTotal(
-    sinking,
-    current_month,
-  );
-  const lastMonthGoal = await getSheetValue(
-    monthUtils.sheetForMonth(monthUtils.subMonths(current_month, 1)),
-    `goal-${category.id}`,
-  );
-  const perScheduleMonthly = new Map<ScheduleTemplate, number>();
-  const addContribution = (template: ScheduleTemplate, amount: number) => {
-    perScheduleMonthly.set(
-      template,
-      (perScheduleMonthly.get(template) ?? 0) + amount,
-    );
-  };
-
-  if (
-    balance >= totalSinking + totalPayMonthOf ||
-    (lastMonthGoal < totalSinking + totalPayMonthOf &&
-      lastMonthGoal !== 0 &&
-      balance >= lastMonthGoal &&
-      numSubMonthly > 0)
-  ) {
-    to_budget += Math.round(totalPayMonthOf + totalSinkingBaseContribution);
-    for (const schedule of payMonthOf) {
-      if (schedule.num_months === 0) {
-        addContribution(schedule.template, schedule.target);
-      }
-    }
-    for (const schedule of sinking) {
-      addContribution(
-        schedule.template,
-        getBaseContributionPerColumn(schedule, current_month),
-      );
-    }
-  } else {
-    const { total: totalSinkingContribution, perSchedule: sinkingPerSchedule } =
-      getSinkingContributionBreakdown(sinking, remainder, last_month_balance);
-    if (sinking.length === 0) {
-      to_budget +=
-        Math.round(totalPayMonthOf + totalSinkingContribution) -
-        last_month_balance;
-    } else {
-      to_budget += Math.round(totalPayMonthOf + totalSinkingContribution);
-    }
-    for (const schedule of payMonthOf) {
-      if (schedule.num_months === 0) {
-        addContribution(schedule.template, schedule.target);
-      }
-    }
-    for (const [template, amount] of sinkingPerSchedule) {
-      addContribution(template, amount);
-    }
-  }
-
-  return { to_budget, errors, remainder, perScheduleMonthly };
 }
 
 const DAYS_PER_YEAR = 365.25;
