@@ -4,13 +4,17 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
-import { getCurrency } from '#shared/currencies';
 import { getLocale } from '#shared/locale';
 import * as monthUtils from '#shared/months';
 import { payPeriodsActive } from '#shared/pay-period-config';
-import { integerToCurrency, safeNumber } from '#shared/util';
+import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
 import type { CategoryEntity } from '#types/models';
+
+import {
+  getWeeklyAverageWindow,
+  trimWeeklyAverageWindow,
+} from './weekly-average';
 
 export async function getSheetValue(
   sheetName: string,
@@ -43,7 +47,7 @@ function calcBufferedAmount(
 
 type BudgetTable = 'reflect_budgets' | 'zero_budgets';
 
-function getBudgetTable(): BudgetTable {
+export function getBudgetTable(): BudgetTable {
   return isTrackingBudget() ? 'reflect_budgets' : 'zero_budgets';
 }
 
@@ -61,6 +65,15 @@ export function isTrackingBudget(): boolean {
 // `month % 100` tells the two ID spaces apart.
 const FIRST_PAY_PERIOD_NUMBER = 13;
 const LAST_PAY_PERIOD_NUMBER = 99;
+
+// The inclusive [min, max] range of `month % 100` for the active mode's ID
+// space. Unrestricted MIN()/MAX() over the `month` column would otherwise
+// return a column from the other mode.
+export function getActiveMonthNumberRange(): [number, number] {
+  return payPeriodsActive()
+    ? [FIRST_PAY_PERIOD_NUMBER, LAST_PAY_PERIOD_NUMBER]
+    : [1, 12];
+}
 
 function dbMonth(month: string): number {
   return parseInt(month.replace('-', ''));
@@ -439,6 +452,59 @@ export async function getCategoryAverage({
   return Math.round(sumAmount / months.length);
 }
 
+// Average weekly spending (signed, like `sum-amount`) over the `numWeeks`
+// complete weeks before `month`. See `getWeeklyAverageWindow` for the exact
+// window. Weeks before the category's first transaction are left out.
+// Not rounded: callers multiply it by the weekday count first, so rounding
+// here would drift the monthly amount by up to a few minor units.
+export async function getCategoryWeeklyAverage({
+  month,
+  numWeeks,
+  categoryId,
+}: {
+  month: string;
+  numWeeks: number;
+  categoryId: string;
+}): Promise<number> {
+  const fullWindow = getWeeklyAverageWindow({
+    month,
+    numWeeks,
+    today: monthUtils.currentDay(),
+  });
+
+  const firstActivity = await db.first<{ date: number | null }>(
+    `SELECT MIN(t.date) AS date
+       FROM v_transactions_internal_alive t
+       LEFT JOIN accounts a ON a.id = t.account
+      WHERE t.category = ?
+        AND t.date <= ?
+        AND a.offbudget = 0`,
+    [categoryId, db.toDateRepr(fullWindow.end)],
+  );
+  const window = trimWeeklyAverageWindow(
+    fullWindow,
+    firstActivity?.date == null ? null : db.fromDateRepr(firstActivity.date),
+  );
+  if (window == null) {
+    return 0;
+  }
+
+  // Same filters as the `sum-amount` cells so weekly and monthly averages
+  // agree on which transactions count.
+  const total = await db.first<{ amount: number | null }>(
+    `SELECT SUM(t.amount) AS amount
+       FROM v_transactions_internal_alive t
+       LEFT JOIN accounts a ON a.id = t.account
+      WHERE t.category = ?
+        AND t.date >= ?
+        AND t.date <= ?
+        AND a.offbudget = 0`,
+    [categoryId, db.toDateRepr(window.start), db.toDateRepr(window.end)],
+  );
+
+  return safeNumber(total?.amount ?? 0) / window.numWeeks;
+}
+
 async function getAverageMonths({
   month,
   maxMonths,
@@ -497,9 +563,7 @@ async function getFirstActivityMonth({
   // MIN() therefore hands back a column from the *other* mode, which
   // callers then compare against columns of the active mode. Restrict the
   // query to the ID space of the active mode.
-  const [minMonthNumber, maxMonthNumber] = payPeriodsActive()
-    ? [FIRST_PAY_PERIOD_NUMBER, LAST_PAY_PERIOD_NUMBER]
-    : [1, 12];
+  const [minMonthNumber, maxMonthNumber] = getActiveMonthNumberRange();
   const firstBudget = await db.first<{ month: number | null }>(
     `SELECT MIN(month) AS month FROM ${table}
       WHERE category = ? AND month <= ? AND month % 100 BETWEEN ? AND ?`,
@@ -790,12 +854,7 @@ async function addMovementNotes({
   from: CategoryEntity['id'] | 'to-budget';
   currencyCode: string;
 }) {
-  const currency = getCurrency(currencyCode);
-  const displayAmount = integerToCurrency(
-    amount,
-    undefined,
-    currency.decimalPlaces,
-  );
+  const displayAmount = integerToCurrencyWithDecimal(amount, currencyCode);
 
   const monthBudgetNotesId = `budget-${month}`;
   const existingMonthBudgetNotes = addNewLine(

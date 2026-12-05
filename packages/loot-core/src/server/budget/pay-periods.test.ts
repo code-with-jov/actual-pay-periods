@@ -166,6 +166,40 @@ describe('createBudget with pay periods', () => {
     expect(createdMonths.has(lastPeriod2016.monthId)).toBe(true);
     expect([...createdMonths].every(isPayPeriod)).toBe(true);
   });
+
+  it('ignores stale pay period rows when pay periods are off', async () => {
+    resetPayPeriodConfigForTesting();
+    await sheet.loadSpreadsheet(db);
+    const { catId } = await setupCategories();
+    db.runQuery(
+      'INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)',
+      [`202620-${catId}`, 202620, catId, 5000],
+    );
+
+    const { start, end } = await createAllBudgets();
+
+    expect(isPayPeriod(start)).toBe(false);
+    expect(isPayPeriod(end)).toBe(false);
+    const { createdMonths } = sheet.get().meta();
+    expect([...createdMonths].every(month => !isPayPeriod(month))).toBe(true);
+  });
+
+  it('ignores calendar rows when pay periods are on', async () => {
+    await sheet.loadSpreadsheet(db);
+    const { catId } = await setupCategories();
+    // A later calendar year than any pay period row.
+    db.runQuery(
+      'INSERT INTO zero_budgets (id, month, category, amount) VALUES (?, ?, ?, ?)',
+      [`202712-${catId}`, 202712, catId, 5000],
+    );
+
+    const { end } = await createAllBudgets();
+
+    // Without the calendar row the range ends ~12 calendar months past now
+    // (early 2018); a 2027 calendar row must not extend it.
+    expect(isPayPeriod(end)).toBe(true);
+    expect(end.slice(0, 4) <= '2018').toBe(true);
+  });
 });
 
 describe('handleTransactionChange with pay periods', () => {
