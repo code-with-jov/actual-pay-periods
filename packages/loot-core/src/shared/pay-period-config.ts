@@ -1,5 +1,5 @@
-import type { PayPeriodConfig } from './pay-periods';
 import { validatePayPeriodConfig } from './pay-periods';
+import type { PayPeriodConfig } from './pay-periods';
 
 /**
  * The active pay period configuration for the currently open budget file.
