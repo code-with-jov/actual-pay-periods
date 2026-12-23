@@ -2,6 +2,7 @@
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -35,9 +36,11 @@ import {
 } from '@actual-app/core/shared/pay-periods';
 import { groupById } from '@actual-app/core/shared/util';
 import type { TransObjectLiteral } from '@actual-app/core/types/util';
+import { useQuery } from '@tanstack/react-query';
 
 import { sync } from '#app/appSlice';
 import {
+  budgetBoundsQueries,
   useBudgetActions,
   useCreateCategoryGroupMutation,
   useCreateCategoryMutation,
@@ -111,6 +114,9 @@ export function BudgetPage() {
   // bounds and prewarmed cells still go stale, so depend on the config too.
   const payPeriodConfig = usePayPeriodConfig();
   const configKey = payPeriodConfigKey(payPeriodConfig);
+  const { data: refreshedBounds } = useQuery(
+    budgetBoundsQueries.bounds(configKey),
+  );
   // Tagged with the cadence these bounds describe; see the same pattern on
   // desktop (components/budget/index.tsx). Mobile only string-compares the
   // bounds so a stale pair doesn't throw, but it does enable or disable the
@@ -135,31 +141,29 @@ export function BudgetPage() {
   const deleteCategoryGroup = useDeleteCategoryGroupMutation();
   const sortCategories = useSortCategoriesMutation();
 
-  useEffect(() => {
-    async function init() {
-      // Captured before the await; a cadence change while this request is
-      // in flight would otherwise mis-tag the bounds it returns. The
-      // registry (kept live by usePayPeriodConfigSync) is checked again on
-      // resolution so a response from before the change cannot overwrite
-      // the fresh bounds with a stale tag. The value check covers the
-      // other half of that race: the server can flip cadence mid-request
-      // and answer with the rebuilt bounds before this client hears about
-      // it, leaving both keys on the old cadence while the values belong
-      // to the new one (see the same guard in components/budget/index.tsx).
+  const init = useEffectEvent(loadedBounds => {
+    async function run() {
+      if (!loadedBounds) {
+        return;
+      }
+
       const requestedConfigKey = configKey;
-      const { start, end } = await send('get-budget-bounds');
       if (
         requestedConfigKey === payPeriodConfigKey(getPayPeriodConfig()) &&
-        isPayPeriod(start) === (requestedConfigKey !== payPeriodConfigKey(null))
+        isPayPeriod(loadedBounds.start) ===
+          (requestedConfigKey !== payPeriodConfigKey(null))
       ) {
-        setMonthBounds({ start, end, configKey: requestedConfigKey });
+        setMonthBounds({
+          ...loadedBounds,
+          configKey: requestedConfigKey,
+        });
       } else {
         return;
       }
 
       // Reopening the budget or switching budget type can leave the selected
       // month out of range.
-      const validMonth = clampMonth(startMonth, { start, end });
+      const validMonth = clampMonth(startMonth, loadedBounds);
       if (validMonth !== startMonth) {
         setStartMonthPref(validMonth);
       }
@@ -169,7 +173,7 @@ export function BudgetPage() {
       setInitialized(true);
     }
 
-    void init().catch(error => {
+    void run().catch(error => {
       console.error('Failed to initialize the mobile budget view', error);
       // Show the single current column rather than an unrecoverable
       // spinner; nothing else re-runs this effect.
@@ -181,11 +185,14 @@ export function BudgetPage() {
       });
       setInitialized(true);
     });
+  });
+  useEffect(() => {
+    init(refreshedBounds);
   }, [
+    refreshedBounds,
     budgetType,
     startMonth,
     setStartMonthPref,
-    dispatch,
     spreadsheet,
     configKey,
   ]);

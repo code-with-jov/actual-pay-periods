@@ -13,9 +13,9 @@ type CategoryViews = {
 
 export const budgetBoundsQueries = {
   all: () => ['budget-bounds'],
-  bounds: () =>
+  bounds: (configKey: string) =>
     queryOptions({
-      queryKey: budgetBoundsQueries.all(),
+      queryKey: [...budgetBoundsQueries.all(), configKey],
       queryFn: () => send('get-budget-bounds'),
       throwOnError: true,
     }),
