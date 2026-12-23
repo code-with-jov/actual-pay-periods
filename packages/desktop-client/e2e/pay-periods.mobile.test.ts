@@ -145,6 +145,8 @@ test.describe('Mobile Budget in pay period mode', () => {
     const budgetAmount = 100;
     const budgetMenuModal = await budgetPage.openBudgetMenu(categoryName);
     await budgetMenuModal.setBudgetAmount(`${budgetAmount}00`);
+    await budgetMenuModal.locator.press('Escape');
+    await expect(budgetMenuModal.locator).toBeHidden();
 
     await budgetPage.goToNextMonth();
 
@@ -218,7 +220,7 @@ test.describe('Mobile Budget in pay period mode', () => {
   test('the month menu names the period, not a calendar month', async () => {
     await budgetPage.openMonthMenu();
 
-    const modal = page.getByRole('dialog', { name: 'Modal dialog' });
+    const modal = page.getByRole('dialog', { name: CURRENT_PERIOD_LABEL });
     await expect(modal).toBeVisible();
     await expect(modal).toContainText(CURRENT_PERIOD_LABEL);
   });
