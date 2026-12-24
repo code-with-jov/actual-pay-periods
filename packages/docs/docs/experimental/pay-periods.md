@@ -20,27 +20,25 @@ If your pay lines up reasonably well with calendar months already, you probably 
 
 Pay periods are an experimental feature, so there are two steps: switch on the feature flag, then configure it.
 
-1. In the sidebar, click **Settings**, then **Show advanced settings**, then open **Experimental features**.
-2. Click **I understand the risks, show experimental features** if you haven't already agreed to the disclaimer. See [Experimental Features](../experimental/index.md) for more about how these features work.
-3. Tick **Pay periods**.
-4. Go back to the main **Settings** page. There is now a **Pay periods** section.
-5. Choose your **Pay frequency**: **Weekly**, **Every 2 weeks** or **Monthly**.
-6. In **Date of a payday**, enter the date of any one of your paydays. It does not have to be the first one, or a recent one — one real payday is enough.
-7. Go to the **Budget** page and click the pay period icon next to the month picker to turn on **Budget by pay period**.
+1. In the sidebar, click **Settings**, then **Experimental**. See [Experimental Features](../experimental/index.md) for more about how these features work.
+2. Tick **Pay periods**. A **Pay periods** section appears further down the same page.
+3. Choose your **Pay frequency**: **Weekly**, **Every 2 weeks** or **Monthly**.
+4. In **Date of a payday**, enter the date of any one of your paydays. It does not have to be the first one, or a recent one — one real payday is enough.
+5. Go to the **Budget** page and click the pay period icon next to the month picker. On a phone, open the budget page's menu and tap **Enable pay period budgeting** instead.
 
 ![The Pay periods checkbox ticked in Experimental features](/img/experimental/pay-periods/pay-periods-enable-experimental.png)
 
-![The Pay periods section on the Settings page, with a frequency and payday filled in](/img/experimental/pay-periods/pay-periods-settings.png)
+![The Pay periods section in the settings, with a frequency and payday filled in](/img/experimental/pay-periods/pay-periods-settings.png)
 
 ![The pay period toggle in the budget page's month picker](/img/experimental/pay-periods/pay-periods-budget-toggle.png)
 
-If you haven't finished steps 5 and 6 yet, the toggle still works — Actual fills in a monthly cadence starting today instead of blocking you, and you can refine the pay frequency and payday date on the Settings page afterward.
+If you haven't finished steps 3 and 4 yet, the toggle still works — Actual fills in a monthly cadence starting today instead of blocking you, and you can refine the pay frequency and payday date in the settings afterward.
 
 Once it's on, Actual rebuilds your budget columns and the budget page starts showing pay periods instead of months, with the compact month picker now showing period labels like **J1** and **F1**.
 
 ![The budget page after turning pay periods on, showing period columns and the compact period labels](/img/experimental/pay-periods/pay-periods-budget-columns.png)
 
-Click the same icon again to go back to calendar months.
+Click the same icon again to go back to calendar months, or tap **Disable pay period budgeting** on a phone.
 
 ## How Your Choices Shape the Columns
 
@@ -63,13 +61,48 @@ Because a period doesn't have to stop at the end of the year, a period that begi
 Changing the payday date to a different date shifts where your columns fall, even if you keep the same pay frequency. Pick a date that reflects your real pay schedule and then leave it alone. See the limitations below for what happens to amounts you have already budgeted.
 :::
 
+## Paying Bills From Your Paychecks
+
+If you use [schedule templates](../experimental/goal-templates.md#schedule-type), you can choose how each bill is funded: spread across your paychecks, or all at once in the period when it's due.
+
+### Spreading a Bill Across Paychecks
+
+`#template schedule Rent` spreads the bill. Each pay period sets part of it aside, so the money is there by the due date. This is what happens unless you ask for something else, and it applies to monthly bills as well as yearly ones. In the budget automations screen, it's the **Save up for the next occurrence** savings mode.
+
+The first paychecks may have to set aside more while the category catches up. For example, say you are paid every two weeks, your $1,200 rent is due on the 1st, and you start on December 4 with nothing saved:
+
+| Pay periods   | Budgeted in each |
+| ------------- | :--------------: |
+| The first 15  |       $560       |
+| The next ones |       $552       |
+
+The less time there is before the first due date, the more you need at the start. If the rent is due in the very first period and nothing is saved, that period has to cover all $1,200. Money already in the category counts toward the bill, so with $200 left over that period budgets $1,000.
+
+### Budgeting the Whole Bill When It's Due
+
+`#template schedule full Rent` budgets nothing until the pay period that contains the due date, then budgets the whole bill there. In the budget automations screen, it's the **Cover each occurrence when it occurs** savings mode.
+
+`full` doesn't look at what the category already holds. With $200 left over, it still budgets $1,200 for the rent, and the $200 stays in the category after the rent is paid. If the category is overspent and you roll that over, `full` doesn't make up the difference either.
+
+:::note
+If a schedule moves weekend payments to the following Monday, and one of your pay periods starts on that Monday, `full` budgets nothing for that payment. Check those periods and enter the amount yourself. Bills that are spread are not affected.
+:::
+
+### Using Both in One Category
+
+You can keep a `full` bill and a spread bill in the same category. Each is budgeted its own way.
+
+:::caution
+Make sure the payment for the `full` bill is linked to its schedule. If it isn't, applying your templates again in that same pay period can budget for the bill a second time.
+:::
+
 ## Known Limitations
 
 Pay periods are still under development, and there are some rough edges worth knowing about before you switch your budget over.
 
 ### Pay Period and Calendar Month Budgets Are Kept Separately
 
-Amounts you budget while **Budget by pay period** is on are not visible when you switch back to calendar months, and amounts you budgeted in calendar months are not visible while you are budgeting by pay period. There is no conversion between the two.
+Amounts you budget while pay period budgeting is on are not visible when you switch back to calendar months, and amounts you budgeted in calendar months are not visible while you are budgeting by pay period. There is no conversion between the two.
 
 Nothing is deleted when you switch. Each mode simply keeps its own set of budget columns, so whatever you budgeted in the other mode is waiting for you if you switch back. But you can't budget in one mode and read the results in the other, and switching back and forth means maintaining two budgets.
 
@@ -94,11 +127,9 @@ While you are budgeting by pay period, reports that read budgeted amounts can't 
 
 Reports built from your transactions — spending, net worth, cash flow, income vs expenses and the rest — are unaffected and keep working normally.
 
-### Monthly Schedule Templates Fund the Bill in One Period
+### The Tracking Budget Forecast Doesn't Work
 
-If you use a [goal template](../experimental/goal-templates.md) based on a schedule, and that schedule repeats monthly, the whole amount is budgeted in the single pay period that the bill actually falls in. The earlier periods of that month set nothing aside for it.
-
-So a $1,200 rent payment due on the 1st is funded in full in the period containing the 1st, rather than being spread across the two or three periods that make up the month. If you would rather build the money up over several paychecks, budget for it manually instead of relying on the template.
+In the [Balance Forecast](../experimental/balance-forecast-report.md) report, the **Tracking budget** forecast source doesn't read pay periods. It draws a flat line at today's balance instead of adding your budgeted income and expenses. Forecasts based on scheduled transactions don't use your budget, so they are not affected.
 
 ### Goal Templates Still Speak in Calendar Months
 
@@ -108,13 +139,27 @@ The one deliberate exception is a plain fixed amount. `#template 50` budgets $50
 
 Everything that describes a _window of time_ is converted into pay periods for you:
 
-- **Save by a month.** A goal due by August is funded across every period between now and the end of August, so each paycheck sets aside a smaller amount than a monthly budget would.
+- **Save by a month.** A goal due by August is funded across every period between now and the end of August, so each paycheck sets aside a smaller amount than a monthly budget would. If the category already holds more than the goal needs, the template budgets nothing and the extra money stays where it is.
 - **Repeating amounts.** "$25 every week" budgets the occurrences that fall inside each period — usually one — rather than the whole month's worth in every period.
 - **Spending limits.** An `up to` limit is a cap on a stretch of time, so it is scaled to the column: a daily limit counts the column's days, a weekly limit counts its weeks, and a monthly limit is reduced to the column's share of a month — `up to 600` caps a two-week column at roughly $276, keeping the monthly total honest. Note the contrast with fixed amounts above: a cap is a monthly total, a fixed template is an amount per paycheck.
+- **Weekly averages.** `#template average 4 weeks on saturday` averages the weeks just before the pay period, then budgets that amount once for every Saturday in the period. If you spend about $100 a week, a two-week period gets $200.
+
+### Some "Months" Mean Pay Periods
+
+A few templates look back at earlier budget columns. With pay periods on, those columns are pay periods, but the wording still says "month", in the budget automations screen as well as in the template text:
+
+| Wording                                                       | What it means with pay periods on                 |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| **Average of previous months**, `#template average 3 months`  | The average of the last 3 completed pay periods   |
+| **Copy a previous month**, `#template copy from 2 months ago` | The amount budgeted 2 pay periods ago             |
+| **This month** and **Last month** in a percentage of income   | Income in this pay period, or in the previous one |
+| "for every Saturday in the month" in a weekly average         | Every Saturday in the pay period                  |
+
+So to average about three months of spending on a two-week cycle, use 6 or 7 instead of 3. Target months, such as "by August", are still real calendar months.
 
 ### Switching Modes Takes a Moment
 
-Turning **Budget by pay period** on or off from the budget page rebuilds every budget column, which can take a few seconds on a large budget. The toggle is disabled until the rebuild finishes — let it complete rather than reloading the page. Changing the pay frequency or payday date on the Settings page rebuilds your columns the same way, and shows a **Rebuilding your budget…** message while it works.
+Turning pay period budgeting on or off from the budget page rebuilds every budget column, which can take a few seconds on a large budget. The toggle is disabled until the rebuild finishes — let it complete rather than reloading the page. Changing the pay frequency or payday date in the settings rebuilds your columns the same way, and shows a **Rebuilding your budget…** message while it works.
 
 ## Pay Periods and the API
 
