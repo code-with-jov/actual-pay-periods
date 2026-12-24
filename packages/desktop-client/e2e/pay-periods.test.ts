@@ -29,8 +29,8 @@ async function disablePayPeriodsFeature(
 
   const featureCheckbox = page.getByRole('checkbox', { name: 'Pay periods' });
   await featureCheckbox.waitFor({ state: 'visible' });
-  // Mirror of enableExperimentalFeature: the click can race a settings
-  // re-render and get lost, so retry until the checkbox reflects it.
+  // The click can race a settings re-render and get lost, so retry until the
+  // checkbox reflects it.
   await expect(async () => {
     if (await featureCheckbox.isChecked()) {
       await featureCheckbox.click();
