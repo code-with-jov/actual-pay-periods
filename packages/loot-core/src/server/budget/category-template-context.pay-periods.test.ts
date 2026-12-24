@@ -408,12 +408,12 @@ describe('runBy in pay period mode', () => {
     // Jan 31); the current column is 17 columns later. A distance clamped
     // to -1 made the divisor (shortNumMonths + 1) zero, and
     // Math.round(x / 0) = Infinity flowed on into the budget cell. The true
-    // signed distance matches calendar-mode semantics: $600 / -16.
+    // signed distance gives $600 / -16, and a goal never budgets less than 0.
     const pastTarget = { ...byTemplate, month: '2024-01' };
     const { toBudget } = CategoryTemplateContext.runBy(
       makeContext(periodContaining('2024-06-01'), { templates: [pastTarget] }),
     );
     expect(Number.isFinite(toBudget)).toBe(true);
-    expect(toBudget).toBe(-3750);
+    expect(toBudget).toBe(0);
   });
 });

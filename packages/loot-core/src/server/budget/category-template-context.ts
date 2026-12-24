@@ -933,8 +933,9 @@ export class CategoryTemplateContext {
   }
 
   // Monthly averages budget the average once. Weekly averages budget it once
-  // per occurrence of the template's weekday in the month, so a month with
-  // five Fridays gets five weeks' worth; adjustments apply per week.
+  // per occurrence of the template's weekday in the budget column, so a month
+  // with five Fridays gets five weeks' worth and a biweekly pay period gets
+  // two; adjustments apply per week.
   static async runAverage(
     template: AverageTemplate | WeeklyAverageTemplate,
     templateContext: CategoryTemplateContext,
@@ -974,7 +975,7 @@ export class CategoryTemplateContext {
     }
 
     const occurrences = isWeekly
-      ? monthUtils.countDayOfWeekInMonth(
+      ? countDayOfWeekInColumn(
           templateContext.month,
           monthUtils.WEEKDAYS.indexOf(template.weekday),
         )
@@ -1068,14 +1069,28 @@ export class CategoryTemplateContext {
       totalNeeded += amount;
     }
     // money already set aside beyond the targets stays in the category
-    const calculatedToBudget = Math.round(
-      (totalNeeded - templateContext.fromLastMonth) / (shortNumMonths + 1),
+    const toBudget = Math.max(
+      0,
+      Math.round(
+        (totalNeeded - templateContext.fromLastMonth) / (shortNumMonths + 1),
+      ),
     );
-    const toBudget = isPayPeriod(templateContext.month)
-      ? calculatedToBudget
-      : Math.max(0, calculatedToBudget);
     return { toBudget, perTemplateNeed };
   }
+}
+
+// How many times a day of the week (0 = Sunday) falls in a budget column.
+function countDayOfWeekInColumn(month: string, dayOfWeek: number): number {
+  if (!isPayPeriod(month)) {
+    return monthUtils.countDayOfWeekInMonth(month, dayOfWeek);
+  }
+
+  const { start, end } = monthUtils.budgetColumnDayRange(month);
+  // The 'i' format is the ISO weekday, where Sunday is 7.
+  return monthUtils
+    .dayRangeInclusive(start, end)
+    .filter(day => Number(monthUtils.format(day, 'i')) % 7 === dayOfWeek)
+    .length;
 }
 
 // `runBy` and `runScheduleForecast` are batched: they compute a single budget number
