@@ -24,7 +24,7 @@ export function TrackingBudgetSummaryModal({
   month,
 }: TrackingBudgetSummaryModalProps) {
   const { t } = useTranslation();
-  const currentMonth = monthUtils.currentMonth();
+  const currentMonth = monthUtils.currentBudgetMonth();
   return (
     <MobileSheet name="tracking-budget-summary" title={t('Budget Summary')}>
       <View

@@ -18,6 +18,7 @@ import { useLocalPref } from '#hooks/useLocalPref';
 import { useMetaThemeColor } from '#hooks/useMetaThemeColor';
 import { useNavigate } from '#hooks/useNavigate';
 import { useNewsNotification } from '#hooks/useNewsNotification';
+import { usePayPeriodConfigSync } from '#hooks/usePayPeriodConfig';
 import { ScrollProvider } from '#hooks/useScrollListener';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
@@ -103,6 +104,7 @@ export function FinancesApp() {
   const { isNarrowWidth } = useResponsive();
   const sidebar = useSidebar();
   useMetaThemeColor(theme.mobileViewTheme);
+  usePayPeriodConfigSync();
 
   const location = useLocation();
   const dispatch = useDispatch();

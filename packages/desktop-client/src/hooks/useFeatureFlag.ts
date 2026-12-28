@@ -14,6 +14,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   budgetAnalysisReport: false,
   sankeyReport: false,
   mobileCalculator: false,
+  payPeriodsEnabled: false,
   monteCarloReport: false,
 };
 

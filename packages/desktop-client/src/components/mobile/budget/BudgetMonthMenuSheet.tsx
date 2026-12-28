@@ -2,6 +2,10 @@ import { useTranslation } from 'react-i18next';
 
 import type { MenuItemObject } from '@actual-app/components/menu';
 import * as monthUtils from '@actual-app/core/shared/months';
+import {
+  getPayPeriodLabel,
+  isPayPeriod,
+} from '@actual-app/core/shared/pay-periods';
 import type { NoteEntity } from '@actual-app/core/types/models';
 
 import { MobileSheet } from '#components/mobile/MobileSheet';
@@ -11,6 +15,7 @@ import { MobileSheetRow } from '#components/mobile/MobileSheetRow';
 import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { useLocale } from '#hooks/useLocale';
 import { useNotes } from '#hooks/useNotes';
+import { usePayPeriodConfig } from '#hooks/usePayPeriodConfig';
 import { useUndo } from '#hooks/useUndo';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
@@ -36,14 +41,16 @@ export function BudgetMonthMenuSheet({
 }: BudgetMonthMenuSheetProps) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const payPeriodConfig = usePayPeriodConfig();
+  const title =
+    payPeriodConfig && isPayPeriod(month)
+      ? getPayPeriodLabel(month, payPeriodConfig, 'short', locale)
+      : monthUtils.format(month, "MMMM ''yy", locale);
   const notes = useNotes(`budget-${month}`);
   const { showUndoNotification } = useUndo();
 
   return (
-    <MobileSheet
-      name={name}
-      title={monthUtils.format(month, "MMMM ''yy", locale)}
-    >
+    <MobileSheet name={name} title={title}>
       {({ close }) => (
         <>
           {notes && <MobileSheetNotes notes={notes} />}

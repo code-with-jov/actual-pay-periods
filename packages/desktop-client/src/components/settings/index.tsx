@@ -38,6 +38,7 @@ import { ExperimentalFeatures } from './Experimental';
 import { ExportBudget } from './Export';
 import { FormatSettings } from './Format';
 import { LanguageSettings } from './LanguageSettings';
+import { PayPeriodSettings } from './PayPeriodSettings';
 import { RepairTransactions } from './RepairTransactions';
 import { ResetCache, ResetSync } from './Reset';
 import { SettingsBackButton } from './SettingsBackButton';
@@ -324,10 +325,12 @@ export function AdvancedSettings() {
 
 export function ExperimentalSettings() {
   const { t } = useTranslation();
+  const isPayPeriodsExperimentalEnabled = useFeatureFlag('payPeriodsEnabled');
 
   return (
     <SettingsSections title={t('Experimental')}>
       <ExperimentalFeatures />
+      {isPayPeriodsExperimentalEnabled && <PayPeriodSettings />}
     </SettingsSections>
   );
 }

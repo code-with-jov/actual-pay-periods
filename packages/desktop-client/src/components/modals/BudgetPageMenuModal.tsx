@@ -14,6 +14,8 @@ export function BudgetPageMenuModal({
   onAddCategoryGroup,
   onToggleHiddenCategories,
   onSwitchBudgetFile,
+  onTogglePayPeriods,
+  payPeriodsActive,
 }: BudgetPageMenuModalProps) {
   const { t } = useTranslation();
   const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
@@ -41,6 +43,19 @@ export function BudgetPageMenuModal({
               onSwitchBudgetFile();
             }}
           />
+          {onTogglePayPeriods && (
+            <MobileSheetRow
+              label={
+                payPeriodsActive
+                  ? t('Disable pay period budgeting')
+                  : t('Enable pay period budgeting')
+              }
+              onPress={() => {
+                close();
+                onTogglePayPeriods();
+              }}
+            />
+          )}
         </>
       )}
     </MobileSheet>

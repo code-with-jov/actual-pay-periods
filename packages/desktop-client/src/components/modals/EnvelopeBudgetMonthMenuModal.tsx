@@ -1,10 +1,15 @@
 import { useTranslation } from 'react-i18next';
 
 import * as monthUtils from '@actual-app/core/shared/months';
+import {
+  getPayPeriodLabel,
+  isPayPeriod,
+} from '@actual-app/core/shared/pay-periods';
 
 import { useBudgetMonthMenu } from '#components/budget/envelope/budgetsummary/BudgetMonthMenu';
 import { BudgetMonthMenuSheet } from '#components/mobile/budget/BudgetMonthMenuSheet';
 import { useLocale } from '#hooks/useLocale';
+import { usePayPeriodConfig } from '#hooks/usePayPeriodConfig';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
 type EnvelopeBudgetMonthMenuModalProps = Extract<
@@ -19,7 +24,11 @@ export function EnvelopeBudgetMonthMenuModal({
 }: EnvelopeBudgetMonthMenuModalProps) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const displayMonth = monthUtils.format(month, "MMMM ''yy", locale);
+  const payPeriodConfig = usePayPeriodConfig();
+  const displayMonth =
+    payPeriodConfig && isPayPeriod(month)
+      ? getPayPeriodLabel(month, payPeriodConfig, 'short', locale)
+      : monthUtils.format(month, "MMMM ''yy", locale);
 
   const { items, onMenuSelect } = useBudgetMonthMenu({
     onCopyLastMonthBudget: () => onBudgetAction(month, 'copy-last'),

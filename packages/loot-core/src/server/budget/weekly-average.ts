@@ -21,8 +21,9 @@ export function getWeeklyAverageWindow({
   numWeeks: number;
   today: string;
 }): WeeklyAverageWindow {
-  const monthStart = monthUtils.firstDayOfMonth(month);
-  const endExclusive = monthStart < today ? monthStart : today;
+  // A pay period can start mid-month, so use its own first day.
+  const { start: columnStart } = monthUtils.budgetColumnDayRange(month);
+  const endExclusive = columnStart < today ? columnStart : today;
   return {
     start: monthUtils.subDays(endExclusive, numWeeks * 7),
     end: monthUtils.subDays(endExclusive, 1),
