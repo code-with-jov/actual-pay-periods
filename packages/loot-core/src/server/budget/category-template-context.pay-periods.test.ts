@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Currency } from '#shared/currencies';
 import {
   resetPayPeriodConfigForTesting,
   setPayPeriodConfig,
@@ -38,15 +37,6 @@ function periodContaining(day: string): string {
   return period.monthId;
 }
 
-const currency: Currency = {
-  code: '',
-  symbol: '',
-  name: '',
-  decimalPlaces: 2,
-  numberFormat: 'comma-dot',
-  symbolFirst: false,
-};
-
 const category = { id: 'cat-1', name: 'Test Category' } as CategoryEntity;
 
 /** Exposes the protected constructor, as the calendar suite does. */
@@ -58,15 +48,7 @@ class TestCategoryTemplateContext extends CategoryTemplateContext {
     fromLastMonth: number,
     budgeted: number,
   ) {
-    super(
-      templates,
-      categoryEntity,
-      month,
-      fromLastMonth,
-      budgeted,
-      'USD',
-      false,
-    );
+    super(templates, categoryEntity, month, fromLastMonth, budgeted, false);
   }
 }
 
@@ -81,7 +63,6 @@ function makeContext(
 ): CategoryTemplateContext {
   return {
     month,
-    currency,
     category,
     fromLastMonth: extra.fromLastMonth ?? 0,
     templates: extra.templates ?? [],
@@ -427,12 +408,12 @@ describe('runBy in pay period mode', () => {
     // Jan 31); the current column is 17 columns later. A distance clamped
     // to -1 made the divisor (shortNumMonths + 1) zero, and
     // Math.round(x / 0) = Infinity flowed on into the budget cell. The true
-    // signed distance matches calendar-mode semantics: $600 / -16.
+    // signed distance gives $600 / -16, and a goal never budgets less than 0.
     const pastTarget = { ...byTemplate, month: '2024-01' };
     const { toBudget } = CategoryTemplateContext.runBy(
       makeContext(periodContaining('2024-06-01'), { templates: [pastTarget] }),
     );
     expect(Number.isFinite(toBudget)).toBe(true);
-    expect(toBudget).toBe(-3750);
+    expect(toBudget).toBe(0);
   });
 });

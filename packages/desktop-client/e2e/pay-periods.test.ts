@@ -5,6 +5,7 @@ import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
+import type { SettingsPage } from './page-models/settings-page';
 import {
   activatePayPeriodConfigForTestProcess,
   configurePayPeriodPrefs,
@@ -19,6 +20,27 @@ import {
   PREVIOUS_PERIOD_LABEL,
   togglePayPeriodsFromBudgetPage,
 } from './pay-period-helpers';
+
+async function disablePayPeriodsFeature(
+  page: Page,
+  settingsPage: SettingsPage,
+) {
+  await settingsPage.goToSection('Experimental');
+
+  const featureCheckbox = page.getByRole('checkbox', { name: 'Pay periods' });
+  await featureCheckbox.waitFor({ state: 'visible' });
+  // The click can race a settings re-render and get lost, so retry until the
+  // checkbox reflects it.
+  await expect(async () => {
+    if (await featureCheckbox.isChecked()) {
+      await featureCheckbox.click();
+    }
+    await expect(featureCheckbox).toBeChecked({
+      checked: false,
+      timeout: 2000,
+    });
+  }).toPass({ timeout: 15000 });
+}
 
 test.describe('Pay period settings', () => {
   let page: Page;
@@ -84,6 +106,7 @@ test.describe('Pay period settings', () => {
 
     // The defaults surface in the settings, ready to be refined.
     await navigation.goToSettingsPage();
+    await settingsPage.goToSection('Experimental');
     await expect(page.locator('#pay-period-frequency')).toHaveText('Monthly');
     await expect(page.locator('#pay-period-start-date')).toHaveValue(
       PAY_PERIOD_START_DATE,
@@ -130,7 +153,7 @@ test.describe('Pay period settings', () => {
     // that no longer exist. The pay period section unmounting is the proof
     // that the flag change landed client-side.
     await navigation.goToSettingsPage();
-    await settingsPage.disableExperimentalFeature('Pay periods');
+    await disablePayPeriodsFeature(page, settingsPage);
     await expect(page.locator('#pay-period-frequency')).toHaveCount(0);
 
     budgetPage = await navigation.goToBudgetPage();

@@ -1,11 +1,10 @@
 // @ts-strict-ignore
-import React, { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useState } from 'react';
 
 import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { styles } from '@actual-app/components/styles';
 import { View } from '@actual-app/components/view';
-import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { getPayPeriodConfig } from '@actual-app/core/shared/pay-period-config';
 import {
@@ -17,8 +16,10 @@ import type {
   CategoryEntity,
   CategoryGroupEntity,
 } from '@actual-app/core/types/models';
+import { useQuery } from '@tanstack/react-query';
 
 import {
+  budgetBoundsQueries,
   useBudgetActions,
   useDeleteCategoryGroupMutation,
   useDeleteCategoryMutation,
@@ -43,6 +44,7 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { AutoSizingBudgetTable } from './DynamicBudgetTable';
 import * as envelopeBudget from './envelope/EnvelopeBudgetComponents';
 import { EnvelopeBudgetProvider } from './envelope/EnvelopeBudgetContext';
+import { clampMonth } from './MonthsContext';
 import * as trackingBudget from './tracking/TrackingBudgetComponents';
 import { TrackingBudgetProvider } from './tracking/TrackingBudgetContext';
 import { prewarmAllMonths, prewarmMonth } from './util';
@@ -60,6 +62,10 @@ export function Budget() {
   // pay periods are active, or vice versa) must not leak into month math —
   // mixing the two kinds produces broken ranges.
   const startMonth = monthUtils.resolveStartMonth(startMonthPref, currentMonth);
+  const configKey = payPeriodConfigKey(payPeriodConfig);
+  const { data: refreshedBounds } = useQuery(
+    budgetBoundsQueries.bounds(configKey),
+  );
   // `bounds` is tagged with the cadence it was fetched for. The registry
   // that resolves pay period IDs is updated *during* render (see
   // usePayPeriodConfigSync), so on the render where the cadence flips,
@@ -115,21 +121,36 @@ export function Budget() {
     );
   };
 
-  const init = useEffectEvent(() => {
+  const init = useEffectEvent(loadedBounds => {
     async function run() {
-      // Captured before the await: if the cadence changes again while this
-      // request is in flight, the bounds it returns describe the cadence
-      // that was active when it was sent, not the one active when it
-      // resolves.
+      if (!loadedBounds) {
+        return;
+      }
+
       const requestedConfig = payPeriodConfig;
-      const { start, end } = await send('get-budget-bounds');
-      applyBoundsIfCurrent(requestedConfig, start, end);
+      if (
+        payPeriodConfigKey(requestedConfig) !==
+          payPeriodConfigKey(getPayPeriodConfig()) ||
+        isPayPeriod(loadedBounds.start) !== (requestedConfig != null)
+      ) {
+        return;
+      }
+
+      applyBoundsIfCurrent(
+        requestedConfig,
+        loadedBounds.start,
+        loadedBounds.end,
+      );
+      const validStartMonth = clampMonth(startMonth, loadedBounds);
+      if (validStartMonth !== startMonth) {
+        setStartMonthPref(validStartMonth);
+      }
 
       await prewarmAllMonths(
         budgetType,
         spreadsheet,
-        { start, end },
-        startMonth,
+        loadedBounds,
+        validStartMonth,
       );
 
       setInitialized(true);
@@ -157,25 +178,12 @@ export function Budget() {
   // on the settings route (this page is unmounted), but a change synced
   // from another device — or an undo — can land while the budget is on
   // screen, so re-run the initialization and re-gate the table on it.
-  const configKey = payPeriodConfigKey(payPeriodConfig);
   useEffect(() => {
     setInitialized(false);
-    init();
-  }, [configKey]);
-
-  const loadBoundBudgets = useEffectEvent(() => {
-    const requestedConfig = payPeriodConfig;
-    void send('get-budget-bounds')
-      .then(({ start, end }) => {
-        applyBoundsIfCurrent(requestedConfig, start, end);
-      })
-      .catch(error => {
-        // Refreshing the bounds is an optimization; the init() bounds are
-        // already in place, so a failed refresh is not fatal.
-        console.error('Failed to refresh budget bounds', error);
-      });
-  });
-  useEffect(() => loadBoundBudgets(), []);
+  }, [configKey, budgetType]);
+  useEffect(() => {
+    init(refreshedBounds);
+  }, [refreshedBounds, configKey, budgetType]);
 
   const onMonthSelect = async (month, numDisplayed) => {
     setStartMonthPref(month);
